@@ -215,6 +215,15 @@ describe("M17: a coupon's limit holds under concurrent checkouts", () => {
     expect(coupon.usedCount).toBe(1)
     expect(coupon.reservations.filter((r) => String(r.user) === String(second._id))).toHaveLength(0)
   })
+
+  test("a coupon saved before reservations existed still works", async () => {
+    const { course } = await courseWithLectures(await instructor(), 1)
+    // Written straight to the collection, like a coupon from an older database: no reservations array.
+    await Coupon.collection.insertOne({ code: "OLDER", discountType: "percentage", discountValue: 20, maxUses: 100, usedCount: 0, active: true })
+    mockOrders.create.mockImplementation(async ({ amount }) => ({ id: "order_old", amount }))
+    const res = await request(app).post("/api/v1/payment/capturePayment").set(auth(await student())).send({ courses: [String(course._id)], couponCode: "OLDER" })
+    expect(res.status).toBe(200)
+  })
 })
 
 describe("V9: enrollment needs a captured payment", () => {

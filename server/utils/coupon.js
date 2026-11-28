@@ -57,7 +57,8 @@ async function reserveCouponUse(code, userId) {
         {
           $expr: {
             $lt: [
-              { $add: ["$usedCount", { $size: { $filter: { input: "$reservations", cond: { $gt: ["$$this.expiresAt", now] } } } }] },
+              // $ifNull: coupons saved before reservations existed have no array at all.
+              { $add: ["$usedCount", { $size: { $filter: { input: { $ifNull: ["$reservations", []] }, cond: { $gt: ["$$this.expiresAt", now] } } } }] },
               "$maxUses",
             ],
           },

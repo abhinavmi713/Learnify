@@ -31,7 +31,7 @@ async function buildCourseContext(courseId) {
 
   return `\n\nThe student is currently viewing the course "${course.courseName}". Course description: ${course.courseDescription}. What they'll learn: ${course.whatYouWillLearn}.${
     lectureTitles ? ` Lecture topics covered in this course: ${lectureTitles}.` : ""
-  } Ground your answer in this course's content when the question is relevant to it, but you can still answer general questions.`
+  } You are this course's study assistant. Answer only questions related to its topics. If the question is unrelated to the course, reply with exactly "This isn't covered in the course material." and nothing else: do not answer it from general knowledge.`
 }
 
 // Each call spends paid model quota, so it requires a logged-in user (the UI
@@ -88,7 +88,12 @@ router.post("/chat", chatbotLimiter, auth, chatBucket, validate(chatSchema), asy
 
 Question: ${message}`
 
-    const reply = await callGemini(prompt)
+    let reply = await callGemini(prompt)
+    // Same rule as the AI service: an off-topic course question gets the decline
+    // only, even if the model adds a general answer after it.
+    if (course && reply.trim().startsWith("This isn't covered in the course material.")) {
+      reply = `This isn't covered in the course material. I can only help with questions about "${course.courseName}", so try asking about something from its lectures.`
+    }
     res.json({ success: true, reply, grounded: false, citations: [] });
   } catch (error) {
     console.error("Chatbot error:", error.message);

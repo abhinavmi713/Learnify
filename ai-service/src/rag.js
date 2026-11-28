@@ -5,10 +5,14 @@
 // 3. Ask the model to answer only from those numbered excerpts and cite them.
 // 4. Map the citation numbers it used back to lectures the UI can link to.
 //
-// If nothing relevant is retrieved, the model is told so and must say the topic
-// is not covered before giving a brief general answer: it never pretends a
-// general answer came from the course.
+// It's a study assistant for one course, not a general chatbot. If nothing
+// relevant is retrieved, the question is declined without calling the model at
+// all (no answer, no model cost). If excerpts were found but don't answer it, the
+// model must say so, and anything it adds after that is dropped, so an
+// off-topic question never gets an answer.
 const NOT_COVERED = "This isn't covered in the course material."
+const decline = (courseName) =>
+  `${NOT_COVERED} I can only help with questions about "${courseName}", so try asking about something from its lectures.`
 
 function buildPrompt({ courseName, question, hits }) {
   const excerpts = hits.length
@@ -24,7 +28,7 @@ function buildPrompt({ courseName, question, hits }) {
     `You are the study assistant for the course "${courseName}" on Learnify.`,
     "Answer the student's question using the numbered course excerpts below when they are relevant.",
     "Cite every excerpt you rely on with its number in square brackets, for example [1] or [2][3].",
-    `If the excerpts do not contain the answer, start with "${NOT_COVERED}" and then give a short general answer without citations.`,
+    `If the excerpts do not contain the answer, reply with exactly "${NOT_COVERED}" and nothing else. Do not answer from general knowledge.`,
     "Be concise (at most 6 sentences). Do not greet the student or introduce yourself.",
     "",
     "Excerpts:",
@@ -78,17 +82,30 @@ function createRag({ gemini, qdrant, topK, minScore }) {
     const hits = await qdrant.search(vector, { courseId, limit: topK, scoreThreshold: minScore })
     const t2 = Date.now()
     const name = courseName || hits[0]?.payload.courseName || "this course"
+    const timings = (t3) => ({ embed: t1 - t0, search: t2 - t1, generate: t3 - t2, total: t3 - t0 })
+
+    // Nothing in the course is close to the question: decline without a model call.
+    if (!hits.length) {
+      return { answer: decline(name), grounded: false, citations: [], retrieved: 0, timingsMs: timings(t2) }
+    }
+
     const text = await gemini.generate(buildPrompt({ courseName: name, question, hits }))
     const t3 = Date.now()
 
+    // The excerpts didn't answer it. Models sometimes add a general answer anyway,
+    // so keep only the decline.
+    if (text.trim().startsWith(NOT_COVERED)) {
+      return { answer: decline(name), grounded: false, citations: [], retrieved: hits.length, timingsMs: timings(t3) }
+    }
+
     const citations = extractCitations(text, hits)
-    const grounded = citations.length > 0 && !text.startsWith(NOT_COVERED)
+    const grounded = citations.length > 0
     return {
       answer: renumber(text, hits, citations),
       grounded,
       citations,
       retrieved: hits.length,
-      timingsMs: { embed: t1 - t0, search: t2 - t1, generate: t3 - t2, total: t3 - t0 },
+      timingsMs: timings(t3),
     }
   }
 

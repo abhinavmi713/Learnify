@@ -130,6 +130,18 @@ describe("chatbot", () => {
     expect(callGemini.mock.calls[0][0]).not.toContain("Closures")
   })
 
+  test("in the fallback, an off-topic course question gets only the decline", async () => {
+    const instructor = await createUser({ email: "ins7@example.com", accountType: "Instructor" })
+    const student = await createUser({ email: "stu7@example.com" })
+    const course = await courseWithLecture(instructor._id, { studentsEnroled: [student._id] })
+    aiService.ask.mockRejectedValue(new Error("ai-service responded 502"))
+    callGemini.mockResolvedValueOnce("This isn't covered in the course material. Anyway, France won the 1998 world cup.")
+    const res = await ask(student, { courseId: String(course._id), message: "Who won the 1998 world cup?" })
+    expect(res.body.reply).toMatch(/^This isn't covered in the course material\. I can only help with questions about "JS"/)
+    expect(res.body.reply).not.toMatch(/France/)
+    expect(callGemini.mock.calls[0][0]).toMatch(/Answer only questions related to its topics/)
+  })
+
   test("falls back to a plain answer when the AI service fails", async () => {
     const instructor = await createUser({ email: "ins6@example.com", accountType: "Instructor" })
     const student = await createUser({ email: "stu6@example.com" })

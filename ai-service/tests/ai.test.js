@@ -90,12 +90,32 @@ describe("rag", () => {
     expect(out.citations[0].title).toBe("Functions")
   })
 
-  test("with nothing relevant retrieved, the answer is marked as not grounded", async () => {
-    const gemini = { embed: async () => [[0]], generate: async () => `${NOT_COVERED} In general, ...` }
+  test("with nothing relevant retrieved, it declines without calling the model", async () => {
+    let generated = 0
+    const gemini = { embed: async () => [[0]], generate: async () => (generated++, "France won it.") }
     const rag = createRag({ gemini, qdrant: { search: async () => [] }, topK: 5, minScore: 0.6 })
-    const out = await rag.answer({ courseId: course.courseId, question: "Who won the 1998 world cup?" })
+    const out = await rag.answer({ courseId: course.courseId, courseName: "JavaScript Fundamentals", question: "Who won the 1998 world cup?" })
+    expect(generated).toBe(0)
+    expect(out.answer).toMatch(new RegExp(`^${NOT_COVERED.replace(/[.]/g, "\.")}`))
+    expect(out.answer).not.toMatch(/France/)
     expect(out.grounded).toBe(false)
     expect(out.citations).toEqual([])
+  })
+
+  test("when the excerpts don't answer it, a general answer the model adds anyway is dropped", async () => {
+    const gemini = { embed: async () => [[0]], generate: async () => `${NOT_COVERED} In general, France won the 1998 world cup [1].` }
+    const rag = createRag({ gemini, qdrant: { search: async () => [hit(0.62, { title: "Functions" })] }, topK: 5, minScore: 0.6 })
+    const out = await rag.answer({ courseId: course.courseId, courseName: "JavaScript Fundamentals", question: "Who won the 1998 world cup?" })
+    expect(out.answer).not.toMatch(/France/)
+    expect(out.answer).toContain('"JavaScript Fundamentals"')
+    expect(out.grounded).toBe(false)
+    expect(out.citations).toEqual([])
+  })
+
+  test("the prompt forbids answering from general knowledge", () => {
+    const prompt = buildPrompt({ courseName: "JS", question: "q", hits: [] })
+    expect(prompt).toMatch(/nothing else/)
+    expect(prompt).not.toMatch(/general answer/)
   })
 })
 

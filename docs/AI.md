@@ -5,7 +5,13 @@
 The old chatbot pasted a course blurb into a prompt. It could not see lecture content, could not say where an
 answer came from, and answered off-topic questions as if the course covered them. The assistant now
 **retrieves** the relevant parts of the course the student is in, answers only from them, **cites** the
-lectures it used, and says plainly when the course does not cover something.
+lectures it used, and declines questions the course does not cover.
+
+**Off-topic questions are declined, not answered.** If no excerpt clears the similarity threshold, the
+service replies "This isn't covered in the course material…" without calling the model at all, so an off-topic
+question costs one embedding and nothing else. If excerpts were found but don't answer the question, the model
+must reply with that sentence only, and anything it appends is dropped. The API's fallback prompt (used when
+the AI service is down) follows the same rule for course questions.
 
 It is the one piece extracted into its own service (`ai-service/`): it has different scaling and failure
 characteristics (slow, external model calls, its own vector store) and can be deployed, scaled and restarted
@@ -36,7 +42,7 @@ without touching the API.
 | `ai-service/src/chunker.js` | One overview chunk per course + lecture windows (1200 chars, 200 overlap) prefixed with `Course > Section > Lecture`; stable UUIDv5 ids |
 | `ai-service/src/indexer.js` | Delete the course's points, upsert fresh ones; drops courses that are no longer published |
 | `ai-service/src/qdrant.js` | Collection (768-d, cosine), keyword payload index on `courseId`, filtered search |
-| `ai-service/src/rag.js` | Prompt with numbered excerpts, citation extraction, renumbering to the UI's source list, "not covered" fallback |
+| `ai-service/src/rag.js` | Prompt with numbered excerpts, citation extraction, renumbering to the UI's source list, declining off-topic questions |
 | `ai-service/src/consumer.js` | RabbitMQ consumer with retry queues (5 s / 30 s / 120 s) and a DLQ; idempotent because re-indexing is a full replace |
 | `ai-service/scripts/reindexAll.js` | `npm run reindex`: rebuild everything (first setup, settings change, missed events) |
 | `ai-service/scripts/evalRetrieval.js` | `npm run eval`: retrieval hit-rate and off-topic rejection per threshold over `eval/golden.json` |
