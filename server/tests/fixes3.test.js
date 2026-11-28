@@ -368,3 +368,39 @@ describe("L58: repeated searches are served from the cache", () => {
     expect((await search({ search: "cache", page: 1 })).headers["x-cache"]).toBe("MISS")
   })
 })
+
+describe("Mail over Brevo's HTTPS API (for hosts that block SMTP)", () => {
+  const realMailSender = jest.requireActual("../utils/mailSender")
+
+  test("sends through Brevo when BREVO_API_KEY is set, and fails loudly on an error", async () => {
+    process.env.BREVO_API_KEY = "test-brevo-key"
+    process.env.MAIL_FROM = "Learnify <sender@example.com>"
+    const calls = []
+    const fetchMock = jest.spyOn(global, "fetch").mockImplementation(async (url, init) => {
+      calls.push({ url, init })
+      return { ok: true, status: 201, json: async () => ({ messageId: "<m1@brevo>" }) }
+    })
+    try {
+      const info = await realMailSender("student@example.com", "Your code", "<p>123456</p>")
+      expect(info).toEqual({ messageId: "<m1@brevo>", provider: "brevo" })
+      expect(calls[0].url).toBe("https://api.brevo.com/v3/smtp/email")
+      expect(calls[0].init.headers["api-key"]).toBe("test-brevo-key")
+      expect(JSON.parse(calls[0].init.body)).toEqual({
+        sender: { name: "Learnify", email: "sender@example.com" },
+        to: [{ email: "student@example.com" }],
+        subject: "Your code",
+        htmlContent: "<p>123456</p>",
+      })
+      fetchMock.mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({ message: "Key not found" }) })
+      await expect(realMailSender("student@example.com", "x", "y")).rejects.toThrow(/Brevo answered 401: Key not found/)
+    } finally {
+      delete process.env.BREVO_API_KEY
+      delete process.env.MAIL_FROM
+    }
+  })
+
+  test("sender addresses are parsed with or without a name", () => {
+    expect(realMailSender.parseAddress('"Learnify" <a@example.com>')).toEqual({ name: "Learnify", email: "a@example.com" })
+    expect(realMailSender.parseAddress("a@example.com")).toEqual({ email: "a@example.com" })
+  })
+})

@@ -24,14 +24,16 @@ function origin(url) {
   }
 }
 
-function buildPolicy(html, apiUrl) {
+function buildPolicy(html, apiUrl, socketUrl) {
   const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
     ([, body]) => `'sha256-${crypto.createHash("sha256").update(body).digest("base64")}'`
   )
   const api = origin(apiUrl)
-  // Socket.IO upgrades to a WebSocket on the same host. Browsers don't reliably
-  // treat an http(s) source as covering ws(s), so both are listed.
-  const socket = api ? api.replace(/^http/, "ws") : null
+  // Socket.IO talks to REACT_APP_SOCKET_URL when set (the API host, when API calls
+  // go through a Vercel rewrite), else to the API. Browsers don't reliably treat an
+  // http(s) source as covering ws(s), so both forms are listed.
+  const socketHttp = origin(socketUrl) || api
+  const socket = socketHttp ? [socketHttp, socketHttp.replace(/^http/, "ws")] : []
   const policy = {
     "default-src": ["'self'"],
     "script-src": ["'self'", ...hashes, "https://checkout.razorpay.com"],
@@ -43,7 +45,7 @@ function buildPolicy(html, apiUrl) {
     "media-src": ["'self'", "blob:", "https://res.cloudinary.com", "https://cdn.plyr.io"],
     // The API and its Socket.IO connection, direct video uploads to Cloudinary,
     // and Razorpay's checkout.
-    "connect-src": ["'self'", ...(api ? [api, socket] : []), "https://api.cloudinary.com", "https://*.razorpay.com", "https://cdn.plyr.io"],
+    "connect-src": [...new Set(["'self'", ...(api ? [api] : []), ...socket, "https://api.cloudinary.com", "https://*.razorpay.com", "https://cdn.plyr.io"])],
     "frame-src": ["https://api.razorpay.com", "https://checkout.razorpay.com"],
     "object-src": ["'none'"],
     "base-uri": ["'self'"],
@@ -56,7 +58,7 @@ function main() {
   if (!fs.existsSync(file)) return
   const html = fs.readFileSync(file, "utf8")
   if (html.includes('http-equiv="Content-Security-Policy"')) return
-  const policy = buildPolicy(html, process.env.REACT_APP_BASE_URL)
+  const policy = buildPolicy(html, process.env.REACT_APP_BASE_URL, process.env.REACT_APP_SOCKET_URL)
   const tag = `<meta http-equiv="Content-Security-Policy" content="${policy}">`
   fs.writeFileSync(file, html.replace(/<head>/i, `<head>${tag}`))
   console.log("Content-Security-Policy added to build/index.html")

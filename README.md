@@ -15,6 +15,7 @@ keys, Prometheus metrics, distributed tracing, and k6 load tests with measured r
 | [Design decisions](docs/DECISIONS.md) | Why each technology and pattern, and what was traded off |
 | [Performance](docs/PERFORMANCE.md) | Measured results: caching, indexes, search, load tests |
 | [Deployment](docs/DEPLOYMENT.md) | Step-by-step guide to run it live |
+| [Free deployment](docs/DEPLOY-FREE.md) | The same app on free tiers (Vercel, Render, Atlas, Brevo), no domain needed |
 | [Demo script](docs/DEMO.md) | A 10-minute walkthrough of the interesting parts |
 | Deep dives | [Messaging](docs/MESSAGING.md) · [AI / RAG](docs/AI.md) · [Security](docs/SECURITY.md) · [Search](docs/SEARCH.md) · [Observability](docs/OBSERVABILITY.md) |
 

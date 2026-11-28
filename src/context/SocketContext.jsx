@@ -19,12 +19,15 @@ export function SocketProvider({ children }) {
   const loggedIn = Boolean(token)
 
   useEffect(() => {
-    if (!loggedIn || !process.env.REACT_APP_BASE_URL) {
+    // When API calls go through the site's own address (a Vercel rewrite to the
+    // API), WebSockets still need the API host itself: Vercel can't proxy them.
+    const socketUrl = process.env.REACT_APP_SOCKET_URL || process.env.REACT_APP_BASE_URL
+    if (!loggedIn || !socketUrl) {
       setSocket(null)
       setConnected(false)
       return undefined
     }
-    const s = io(process.env.REACT_APP_BASE_URL, {
+    const s = io(socketUrl, {
       auth: (cb) => cb({ token: tokenRef.current }),
       transports: ["websocket", "polling"],
       reconnectionDelayMax: 10000,
